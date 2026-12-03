@@ -5,7 +5,7 @@ services:
     image: dockurr/proxmox-mail
     environment:
       TZ: "UTC"
-      PASSWORD: "root"
+      PASSWORD: "${PMG_PASSWORD:-root}"
       DOMAIN: "pmg.example.com"
     ports:
       - 25:25

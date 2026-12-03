@@ -37,7 +37,7 @@ services:
     image: dockurr/proxmox-mail
     environment:
       TZ: "UTC"
-      PASSWORD: "root"
+      PASSWORD: "${PMG_PASSWORD:-root}"
       DOMAIN: "pmg.example.com"
     ports:
       - 25:25
@@ -55,7 +55,7 @@ services:
 ##### Docker CLI:
 
 ```bash
-docker run -it --rm --name pmg --hostname pmg -e "PASSWORD=root" -e "DOMAIN=pmg.example.com" -p 25:25 -p 26:26 -p 8006:8006 -v "${PWD:-.}/config:/etc/pmg" -v "${PWD:-.}/data:/var/lib/pmg" -v "${PWD:-.}/spool:/var/spool/pmg" -v "${PWD:-.}/postgres:/var/lib/postgresql" --stop-timeout 120 docker.io/dockurr/proxmox-mail
+docker run -it --rm --name pmg --hostname pmg -e "PASSWORD=${PMG_PASSWORD:-root}" -e "DOMAIN=pmg.example.com" -p 25:25 -p 26:26 -p 8006:8006 -v "${PWD:-.}/config:/etc/pmg" -v "${PWD:-.}/data:/var/lib/pmg" -v "${PWD:-.}/spool:/var/spool/pmg" -v "${PWD:-.}/postgres:/var/lib/postgresql" --stop-timeout 120 docker.io/dockurr/proxmox-mail
 ```
 
 ##### GitHub Codespaces:
@@ -76,7 +76,7 @@ docker run -it --rm --name pmg --hostname pmg -e "PASSWORD=root" -e "DOMAIN=pmg.
   
   - Start the container and connect to [port 8006](http://127.0.0.1:8006/) using your web browser.
 
-  - Login using the username `root` and the password you specified in the `PASSWORD` environment variable.
+  - Login using the username `root` and the password you set in `PMG_PASSWORD` (defaults to `root`).
   
   Enjoy your time with your brand new Proxmox Mail Gateway, and don't forget to star this repo!
 
