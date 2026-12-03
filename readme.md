@@ -44,7 +44,7 @@ services:
       - 25:25
       - 26:26
       - 8006:8006
-      - "${PMG_SSH_PORT:-2225}:22"
+      - "${SSH_PORT:-2225}:22"
     volumes:
       - ./config:/etc/pmg
       - ./data:/var/lib/pmg
@@ -109,7 +109,7 @@ docker run -it --rm --name pmg --hostname pmg -e "PASSWORD=root" -e "DOMAIN=pmg.
 
   Compose reads `.env` automatically. The compose snippet above already includes the SSH mount; if you copied an older snippet, add it from `compose.yml`.
 
-  - `PMG_SSH_PORT` changes only the published host port (default `2225`); `sshd` listens on `22` inside the container.
+  - `SSH_PORT` changes only the published host port (default `2225`); `sshd` listens on `22` inside the container.
   - `SSH_AUTHORIZED_KEY` is the host path to the public key or `authorized_keys` file `sshd` trusts.
   - The key is mounted read-only under `/run/ssh-imports` (`0700 root:root`) and merged into `/root/.ssh/authorized_keys`; existing keys are preserved and the mounted source is never modified.
   - SSH is key-only; password authentication is disabled.

@@ -12,7 +12,7 @@ services:
       - 25:25
       - 26:26
       - 8006:8006
-      - "${PMG_SSH_PORT:-2225}:22"
+      - "${SSH_PORT:-2225}:22"
     volumes:
       - ./config:/etc/pmg
       - ./data:/var/lib/pmg
