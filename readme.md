@@ -39,15 +39,23 @@ services:
       TZ: "UTC"
       PASSWORD: "root"
       DOMAIN: "pmg.example.com"
+      SSH_ENABLE: "${SSH_ENABLE:-N}"
     ports:
       - 25:25
       - 26:26
       - 8006:8006
+      - "${SSH_PORT:-2225}:22"
     volumes:
       - ./config:/etc/pmg
       - ./data:/var/lib/pmg
       - ./spool:/var/spool/pmg
       - ./postgres:/var/lib/postgresql
+      - type: bind
+        source: "${SSH_AUTHORIZED_KEY:-/dev/null}"
+        target: /run/ssh-imports/authorized_keys.in
+        read_only: true
+        bind:
+          create_host_path: false
     restart: always
     stop_grace_period: 2m
 ```
@@ -57,6 +65,10 @@ services:
 ```bash
 docker run -it --rm --name pmg --hostname pmg -e "PASSWORD=root" -e "DOMAIN=pmg.example.com" -p 25:25 -p 26:26 -p 8006:8006 -v "${PWD:-.}/config:/etc/pmg" -v "${PWD:-.}/data:/var/lib/pmg" -v "${PWD:-.}/spool:/var/spool/pmg" -v "${PWD:-.}/postgres:/var/lib/postgresql" --stop-timeout 120 docker.io/dockurr/proxmox-mail
 ```
+
+> [!TIP]
+> To enable SSH with the CLI, add `-e SSH_ENABLE=Y -p 2225:22` and mount your public key, for example:
+> `-v "$HOME/.ssh/id_ed25519.pub:/run/ssh-imports/authorized_keys.in:ro"`.
 
 ##### GitHub Codespaces:
 
@@ -79,6 +91,36 @@ docker run -it --rm --name pmg --hostname pmg -e "PASSWORD=root" -e "DOMAIN=pmg.
   - Login using the username `root` and the password you specified in the `PASSWORD` environment variable.
   
   Enjoy your time with your brand new Proxmox Mail Gateway, and don't forget to star this repo!
+
+### How do I enable SSH access?
+
+  Add these to `.env`:
+
+  ```ini
+  SSH_ENABLE=Y
+  SSH_AUTHORIZED_KEY=$HOME/.ssh/id_ed25519.pub
+  ```
+
+  Then start:
+
+  ```bash
+  docker compose up -d
+  ```
+
+  Compose reads `.env` automatically. The compose snippet above already includes the SSH mount; if you copied an older snippet, add it from `compose.yml`.
+
+  - `SSH_PORT` changes only the published host port (default `2225`); `sshd` listens on `22` inside the container.
+  - `SSH_AUTHORIZED_KEY` is the host path to the public key or `authorized_keys` file `sshd` trusts.
+  - The key is mounted read-only under `/run/ssh-imports` (`0700 root:root`) and merged into `/root/.ssh/authorized_keys`; existing keys are preserved and the mounted source is never modified.
+  - SSH is key-only; password authentication is disabled.
+  - `SSH_ENABLE=N` (default) keeps `sshd` disabled.
+  - SSH host keys are generated on first start. Recreating the container changes them, so update `known_hosts` or persist `/etc/ssh` if you need stable keys.
+
+  Ansible:
+
+  ```ini
+  pmg ansible_host=127.0.0.1 ansible_port=2225 ansible_user=root ansible_ssh_private_key_file=~/.ssh/id_ed25519
+  ```
 
 ### How do I change the location of the configuration data?
 

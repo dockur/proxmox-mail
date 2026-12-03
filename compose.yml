@@ -7,14 +7,22 @@ services:
       TZ: "UTC"
       PASSWORD: "root"
       DOMAIN: "pmg.example.com"
+      SSH_ENABLE: "${SSH_ENABLE:-N}"
     ports:
       - 25:25
       - 26:26
       - 8006:8006
+      - "${SSH_PORT:-2225}:22"
     volumes:
       - ./config:/etc/pmg
       - ./data:/var/lib/pmg
       - ./spool:/var/spool/pmg
       - ./postgres:/var/lib/postgresql
+      - type: bind
+        source: "${SSH_AUTHORIZED_KEY:-/dev/null}"
+        target: /run/ssh-imports/authorized_keys.in
+        read_only: true
+        bind:
+          create_host_path: false
     restart: always
     stop_grace_period: 2m
