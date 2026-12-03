@@ -41,6 +41,7 @@ apt-get install -y --no-install-recommends \
   clamav-daemon \
   netcat-openbsd \
   ca-certificates \
+  openssh-server \
   clamav-freshclam
 
 # Prevent services from starting during install
@@ -178,6 +179,17 @@ sed -i '/.*imklog.*/d' /etc/rsyslog.conf && \
 # Store version number
 echo "$VERSION_ARG" > /etc/version
 
+# Remove build-time SSH host keys and keep SSH key-only.
+rm -f /etc/ssh/ssh_host_*
+mkdir -p /etc/ssh/sshd_config.d
+printf '%s\n' \
+  'PermitRootLogin prohibit-password' \
+  'PasswordAuthentication no' \
+  'KbdInteractiveAuthentication no' \
+  'PermitEmptyPasswords no' \
+  'PubkeyAuthentication yes' \
+  > /etc/ssh/sshd_config.d/00-proxmox-docker.conf
+
 # Remove stub
 rm /usr/local/sbin/systemctl
 
@@ -194,6 +206,7 @@ ENV PASSWORD="root"
 EXPOSE 25
 EXPOSE 26
 EXPOSE 8006
+EXPOSE 22
 
 VOLUME /etc/pmg
 VOLUME /var/lib/pmg

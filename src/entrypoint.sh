@@ -5,6 +5,7 @@ set -Eeuo pipefail
 : "${DEBUG:="N"}"            # Enable debugging
 : "${PASSWORD:="root"}"      # Default password
 : "${PASSWORD_HASH:=""}"     # Default password hash
+: "${SSH_ENABLE:="N"}"       # Enable SSH server
 : "${DOMAIN:="pmg.local"}"   # FQDN for mailserver
 
 # Optional service toggles
@@ -45,6 +46,14 @@ warn_missing_optional() {
   fi
 
   return 0
+}
+
+is_public_key_file() {
+  local file="$1"
+
+  [ -f "$file" ] && [ -s "$file" ] || return 1
+  grep -q 'PRIVATE KEY' "$file" && return 1
+  ssh-keygen -l -f "$file" > /dev/null 2>&1
 }
 
 ensure_dir() {
@@ -254,6 +263,65 @@ if [ -n "$PASSWORD_HASH" ]; then
 else
   printf 'root:%s\n' "$PASSWORD" | chpasswd
 fi
+
+setup_ssh() {
+
+  # Key files are bind-mounted read-only here; keep the directory root-only.
+  ensure_dir "/run/ssh-imports" "0700" "root:root"
+
+  if ! is_enabled "$SSH_ENABLE"; then
+    return 0
+  fi
+
+  require_cmd ssh-keygen
+  require_cmd sshd
+
+  ensure_dir "/root/.ssh" "0700" "root:root"
+  ensure_dir "/run/sshd" "0755" "root:root"
+
+  if is_public_key_file /run/ssh-imports/authorized_keys.in; then
+    if ! cat /run/ssh-imports/authorized_keys.in > /root/.ssh/authorized_keys.staged; then
+      error "Failed to stage the SSH authorized key."
+      return 1
+    fi
+  elif [ -f /run/ssh-imports/authorized_keys.in ] && [ -s /run/ssh-imports/authorized_keys.in ]; then
+    error "Invalid SSH authorized key (expected a public key)."
+    return 1
+  else
+    error "No SSH authorized key found. Set SSH_AUTHORIZED_KEY."
+    return 1
+  fi
+
+  # Merge with existing keys so product and cluster keys are preserved.
+  local tmp
+  tmp="$(mktemp)"
+
+  if [ -f /root/.ssh/authorized_keys ]; then
+    cat /root/.ssh/authorized_keys > "$tmp"
+  else
+    : > "$tmp"
+  fi
+
+  cat /root/.ssh/authorized_keys.staged >> "$tmp"
+  sort -u "$tmp" -o "$tmp"
+
+  if ! cat "$tmp" > /root/.ssh/authorized_keys; then
+    rm -f "$tmp"
+    error "Failed to install the SSH authorized key."
+    return 1
+  fi
+
+  rm -f "$tmp" /root/.ssh/authorized_keys.staged
+  chown root:root /root/.ssh/authorized_keys || :
+  chmod 600 /root/.ssh/authorized_keys || :
+
+  if ! ssh-keygen -A > /dev/null 2>&1; then
+    error "Failed to generate the SSH host keys."
+    return 1
+  fi
+
+  return 0
+}
 
 # If missing timezone and localtime set them
 set_timezone() {
@@ -766,6 +834,7 @@ cleanup() {
     "${POSTFIX_PID:-}"
     "${RSYSLOG_PID:-}"
     "${TAIL_PID:-}"
+    "${SSHD_PID:-}"
   )
 
   # Ask PMG daemons to stop using their own commands when possible.
@@ -813,6 +882,17 @@ cleanup() {
 # Init trap
 rm -f /proxmox.end
 _trap "cleanup 0" SIGTERM SIGINT
+
+# Start SSH server, if enabled.
+setup_ssh || cleanup 1
+
+SSHD_PID=""
+if is_enabled "$SSH_ENABLE"; then
+  echo "Starting sshd..."
+  /usr/sbin/sshd -D &
+  SSHD_PID="$!"
+  wait_process_alive "$SSHD_PID" "sshd" 1 || cleanup 1
+fi
 
 # Start PMG services without systemd.
 #
@@ -893,6 +973,11 @@ while true; do
   # Required PMG processes.
   process_alive "$PMGDAEMON_PID" || break
   process_alive "$PMGPROXY_PID" || break
+
+  if [ -n "${SSHD_PID:-}" ]; then
+    process_alive "$SSHD_PID" || break
+  fi
+
   ss -ltn | grep -qE '127\.0\.0\.1:1002[34][[:space:]]' || break
   ss -ltn | grep -q '127.0.0.1:10022' || break
 
