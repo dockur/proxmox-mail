@@ -94,7 +94,7 @@ wait_port() {
   local action="${4:-warn}"
 
   for _ in $(seq 1 "$seconds"); do
-    if ss -ltn | grep -qE "$pattern"; then
+    if grep -qE "$pattern" < <(ss -ltn); then
       return 0
     fi
     sleep 1
@@ -177,8 +177,6 @@ EOF
     fi
   } >/etc/resolv.conf
 
-  PMG_HOSTNAME="$short"
-  PMG_MAIL_DOMAIN="$mail_domain"
   PMG_FQDN="$fqdn"
 
   # Seed Postfix too, but pmgconfig sync may overwrite this from templates.
@@ -414,7 +412,7 @@ done
 # Ensure PostgreSQL role expected by PMG exists
 echo "Checking PostgreSQL roles..."
 
-if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='root'" | grep -q 1; then
+if ! grep -q 1 < <(runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='root'"); then
   echo "Creating PostgreSQL role 'root'..."
   runuser -u postgres -- createuser --superuser root
 fi
@@ -555,7 +553,7 @@ fi
 # or missing network, so this must not hard-fail the container.
 if is_enabled "$CLAMAV" || is_enabled "$FRESHCLAM"; then
   if command -v freshclam >/dev/null 2>&1; then
-    if ! find /var/lib/clamav -type f \( -name '*.cvd' -o -name '*.cld' \) 2>/dev/null | grep -q .; then
+    if ! grep -q . < <(find /var/lib/clamav -type f \( -name '*.cvd' -o -name '*.cld' \) 2>/dev/null); then
       echo "Initializing ClamAV virus database..."
       freshclam || warn "freshclam failed during initial database update. Continuing anyway."
     fi
@@ -869,7 +867,7 @@ echo "Checking Mail Gateway readiness..."
 
 if command -v ss >/dev/null 2>&1; then
   wait_port ':8006 ' 60 "PMG web interface does not appear to be listening on port 8006." warn
-  ss -ltn | grep -q ':25 ' || warn "Postfix does not appear to be listening on port 25."
+  grep -q ':25 ' < <(ss -ltn) || warn "Postfix does not appear to be listening on port 25."
 else
   warn "Cannot run readiness port checks because 'ss' is not installed."
 fi
@@ -893,8 +891,8 @@ while true; do
   # Required PMG processes.
   process_alive "$PMGDAEMON_PID" || break
   process_alive "$PMGPROXY_PID" || break
-  ss -ltn | grep -qE '127\.0\.0\.1:1002[34][[:space:]]' || break
-  ss -ltn | grep -q '127.0.0.1:10022' || break
+  grep -qE '127\.0\.0\.1:1002[34][[:space:]]' < <(ss -ltn) || break
+  grep -q '127.0.0.1:10022' < <(ss -ltn) || break
 
   # ClamAV is important when enabled. If clamd dies, virus scanning is broken.
   if [ -n "${CLAMD_PID:-}" ]; then
